@@ -16,7 +16,7 @@ return new class extends Migration
             $table->foreignId('surah_id')->constrained('surahs')->onDelete('cascade');
             $table->integer('ayah');
             $table->integer('page');
-            $table->integer('quarter_hizb')->nullable();
+            $table->decimal('quarter_hizb', 8, 2)->nullable();
             $table->integer('juz');
             $table->integer('manzil');
             $table->text('arabic');

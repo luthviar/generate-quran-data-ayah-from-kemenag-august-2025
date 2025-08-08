@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use App\Models\Surah;
 use App\Models\Ayah;
+use App\Models\ArabicWord;
 
 class QuranController extends Controller
 {
@@ -616,7 +617,13 @@ class QuranController extends Controller
                     $storedCount = 0;
                     foreach ($data['data'] as $ayahData) {
                         try {
-                            Ayah::updateOrCreate(
+                            // Debug: Log the arabic_words data for the first ayah of each surah
+                            if ($ayahData['ayah'] == 1) {
+                                Log::info("Debug - Surah {$surah->transliteration} Ayah 1 arabic_words: " . json_encode($ayahData['arabic_words'] ?? 'NOT_SET'));
+                            }
+                            
+                            // Store/Update the Ayah
+                            $ayah = Ayah::updateOrCreate(
                                 [
                                     'surah_id' => $surah->id,
                                     'ayah' => $ayahData['ayah']
@@ -629,14 +636,60 @@ class QuranController extends Controller
                                     'arabic' => $ayahData['arabic'],
                                     'kitabah' => $ayahData['kitabah'] ?? null,
                                     'latin' => $ayahData['latin'],
-                                    'arabic_words' => $ayahData['arabic_words'],
                                     'translation' => $ayahData['translation'],
                                     'footnotes' => $ayahData['footnotes'] ?? null,
                                 ]
                             );
+                            
+                            // Handle Arabic words insertion
+                            if (isset($ayahData['arabic_words']) && !empty($ayahData['arabic_words'])) {
+                                // Clear existing arabic words for this ayah to avoid duplicates
+                                ArabicWord::where('ayah_id', $ayah->id)->delete();
+                                
+                                $arabicWordsData = $ayahData['arabic_words'];
+                                
+                                // Handle different possible formats of arabic_words
+                                if (is_string($arabicWordsData)) {
+                                    // If it's a JSON string, decode it
+                                    $arabicWordsArray = json_decode($arabicWordsData, true);
+                                    if (json_last_error() !== JSON_ERROR_NONE) {
+                                        // If not JSON, treat as space-separated words
+                                        $arabicWordsArray = explode(' ', trim($arabicWordsData));
+                                    }
+                                } elseif (is_array($arabicWordsData)) {
+                                    $arabicWordsArray = $arabicWordsData;
+                                } else {
+                                    Log::warning("Unexpected arabic_words format for Surah {$surah->transliteration} Ayah {$ayahData['ayah']}: " . gettype($arabicWordsData));
+                                    $arabicWordsArray = [];
+                                }
+                                
+                                // Insert individual words
+                                if (!empty($arabicWordsArray)) {
+                                    $wordInsertData = [];
+                                    foreach ($arabicWordsArray as $index => $word) {
+                                        if (!empty(trim($word))) {
+                                            $wordInsertData[] = [
+                                                'ayah_id' => $ayah->id,
+                                                'word' => trim($word),
+                                                'created_at' => now(),
+                                                'updated_at' => now(),
+                                            ];
+                                        }
+                                    }
+                                    
+                                    if (!empty($wordInsertData)) {
+                                        ArabicWord::insert($wordInsertData);
+                                        Log::info("Inserted " . count($wordInsertData) . " Arabic words for Surah {$surah->transliteration} Ayah {$ayahData['ayah']}");
+                                    }
+                                }
+                            } else {
+                                Log::info("No arabic_words data for Surah {$surah->transliteration} Ayah {$ayahData['ayah']}");
+                            }
+                            
                             $storedCount++;
                         } catch (\Exception $e) {
                             Log::error("Error storing ayah {$ayahData['ayah']} for Surah {$surah->transliteration}: " . $e->getMessage());
+                            Log::error("Stack trace: " . $e->getTraceAsString());
                         }
                     }
                     

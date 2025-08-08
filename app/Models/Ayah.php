@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Ayah extends Model
 {
@@ -17,14 +18,18 @@ class Ayah extends Model
         'arabic',
         'kitabah',
         'latin',
-        'arabic_words',
         'translation',
         'footnotes',
     ];
 
     protected $casts = [
-        'arabic_words' => 'array',
+        'quarter_hizb' => 'decimal:2',
     ];
+
+    public function arabicWords(): HasMany
+    {
+        return $this->hasMany(ArabicWord::class);
+    }
 
     public function surah(): BelongsTo
     {
